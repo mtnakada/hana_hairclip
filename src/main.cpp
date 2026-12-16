@@ -33,46 +33,6 @@ char buff[512];
 int vref = 1100;
 int btnCick = false;
 
-#define ENABLE_SPI_SDCARD
-
-//Uncomment will use SDCard, this is just a demonstration,
-//how to use the second SPI
-#ifdef ENABLE_SPI_SDCARD
-
-#include "FS.h"
-#include "SD.h"
-
-SPIClass SDSPI(HSPI);
-
-#define MY_CS       33
-#define MY_SCLK     25
-#define MY_MISO     27
-#define MY_MOSI     26
-
-void setupSDCard()
-{
-    SDSPI.begin(MY_SCLK, MY_MISO, MY_MOSI, MY_CS);
-    //Assuming use of SPI SD card
-    if (!SD.begin(MY_CS, SDSPI)) {
-        Serial.println("Card Mount Failed");
-        tft.setTextColor(TFT_RED);
-        tft.drawString("SDCard Mount FAIL", tft.width() / 2, tft.height() / 2 - 32);
-        tft.setTextColor(TFT_GREEN);
-    } else {
-        tft.setTextColor(TFT_GREEN);
-        Serial.println("SDCard Mount PASS");
-        tft.drawString("SDCard Mount PASS", tft.width() / 2, tft.height() / 2 - 48);
-        String size = String((uint32_t)(SD.cardSize() / 1024 / 1024)) + "MB";
-        tft.drawString(size, tft.width() / 2, tft.height() / 2 - 32);
-    }
-}
-#else
-#define setupSDCard()
-#endif
-
-
-void wifi_scan();
-
 //! Long time delay, it is recommended to use shallow sleep, which can effectively reduce the current consumption
 void espDelay(int ms)
 {
@@ -81,7 +41,8 @@ void espDelay(int ms)
     esp_light_sleep_start();
 }
 
-void showVoltage()
+void 
+showVoltage()
 {
     static uint64_t timeStamp = 0;
     if (millis() - timeStamp > 1000) {
@@ -92,6 +53,8 @@ void showVoltage()
         Serial.println(voltage);
         tft.fillScreen(TFT_BLACK);
         tft.setTextDatum(MC_DATUM);
+        tft.setTextColor(TFT_WHITE, TFT_BLACK);
+        tft.setTextSize(2);
         tft.drawString(voltage,  tft.width() / 2, tft.height() / 2 );
     }
 }
@@ -104,8 +67,9 @@ void button_init()
         tft.fillScreen(TFT_BLACK);
         tft.setTextColor(TFT_GREEN, TFT_BLACK);
         tft.setTextDatum(MC_DATUM);
+        tft.setTextSize(1);
         tft.drawString("Press again to wake up",  tft.width() / 2, tft.height() / 2 );
-        espDelay(6000);
+        espDelay(3000);
         digitalWrite(TFT_BL, !r);
 
         tft.writecommand(TFT_DISPOFF);
@@ -129,7 +93,7 @@ void button_init()
     btn2.setPressedHandler([](Button2 & b) {
         btnCick = false;
         Serial.println("btn press wifi scan");
-        wifi_scan();
+        // wifi_scan();
     });
 }
 
@@ -137,39 +101,6 @@ void button_loop()
 {
     btn1.loop();
     btn2.loop();
-}
-
-void wifi_scan()
-{
-    tft.setTextColor(TFT_GREEN, TFT_BLACK);
-    tft.fillScreen(TFT_BLACK);
-    tft.setTextDatum(MC_DATUM);
-    tft.setTextSize(1);
-
-    tft.drawString("Scan Network", tft.width() / 2, tft.height() / 2);
-
-    WiFi.mode(WIFI_STA);
-    WiFi.disconnect();
-    delay(100);
-
-    int16_t n = WiFi.scanNetworks();
-    tft.fillScreen(TFT_BLACK);
-    if (n == 0) {
-        tft.drawString("no networks found", tft.width() / 2, tft.height() / 2);
-    } else {
-        tft.setTextDatum(TL_DATUM);
-        tft.setCursor(0, 0);
-        Serial.printf("Found %d net\n", n);
-        for (int i = 0; i < n; ++i) {
-            sprintf(buff,
-                    "[%d]:%s(%d)",
-                    i + 1,
-                    WiFi.SSID(i).c_str(),
-                    WiFi.RSSI(i));
-            tft.println(buff);
-        }
-    }
-    // WiFi.mode(WIFI_OFF);
 }
 
 void setup()
@@ -186,14 +117,7 @@ void setup()
     digitalWrite(ADC_EN, HIGH);
 
     tft.init();
-    tft.setRotation(1);
-    tft.fillScreen(TFT_BLACK);
-    tft.setTextSize(2);
-    tft.setTextColor(TFT_GREEN);
-    tft.setCursor(0, 0);
-    tft.setTextDatum(MC_DATUM);
-    tft.setTextSize(1);
-
+    
     /*
     if (TFT_BL > 0) {                           // TFT_BL has been set in the TFT_eSPI library in the User Setup file TTGO_T_Display.h
         pinMode(TFT_BL, OUTPUT);                // Set backlight pin to output mode
@@ -202,17 +126,6 @@ void setup()
     */
 
     tft.setSwapBytes(true);
-    tft.pushImage(0, 0,  240, 135, ttgo);
-    espDelay(5000);
-
-
-    tft.setRotation(0);
-    tft.fillScreen(TFT_RED);
-    espDelay(1000);
-    tft.fillScreen(TFT_BLUE);
-    espDelay(1000);
-    tft.fillScreen(TFT_GREEN);
-    espDelay(1000);
 
     button_init();
 
@@ -227,26 +140,42 @@ void setup()
         Serial.println("Default Vref: 1100mV");
     }
 
-
-    tft.fillScreen(TFT_BLACK);
-    tft.setTextDatum(MC_DATUM);
-
-    setupSDCard();
-
-
-    tft.drawString("LeftButton:", tft.width() / 2, tft.height() / 2 - 16);
-    tft.drawString("[WiFi Scan]", tft.width() / 2, tft.height() / 2 );
-    tft.drawString("RightButton:", tft.width() / 2, tft.height() / 2 + 16);
-    tft.drawString("[Voltage Monitor]", tft.width() / 2, tft.height() / 2 + 32 );
-    tft.drawString("RightButtonLongPress:", tft.width() / 2, tft.height() / 2 + 48);
-    tft.drawString("[Deep Sleep]", tft.width() / 2, tft.height() / 2 + 64 );
-    tft.setTextDatum(TL_DATUM);
+    tft.fillScreen(TFT_PINK);
+    tft.setTextDatum(ML_DATUM);
+    tft.setRotation(3);
+    tft.setTextSize(3);
+    tft.setTextColor(TFT_BLACK, TFT_PINK);
 }
 
 void loop()
 {
+    button_loop();
+
     if (btnCick) {
         showVoltage();
+        return; // Pause the "thinking" animation while viewing battery voltage
     }
-    button_loop();
+
+    static unsigned long lastAnimTime = 0;
+    static uint8_t animStep = 0;
+
+    if (millis() - lastAnimTime >= 1000) {
+        lastAnimTime = millis();
+
+        tft.setTextPadding(tft.width()); 
+
+        switch (animStep) {
+            case 0:
+                tft.drawString("", 0, tft.height() / 2);
+                tft.drawString("thinking.", 0, tft.height() / 2);
+                break;
+            case 1:
+                tft.drawString("thinking. .", 0, tft.height() / 2);
+                break;
+            case 2:
+                tft.drawString("thinking. . .", 0, tft.height() / 2);
+                break;
+        }
+        animStep = (animStep + 1) % 3;
+    }
 }
