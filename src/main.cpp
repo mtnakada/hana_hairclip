@@ -59,6 +59,30 @@ showVoltage()
     }
 }
 
+struct DisplayMode {
+    const char* text;
+    bool animated;
+    uint8_t rotation;     // 0 & 2 = Portrait (135x240), 1 & 3 = Landscape (240x135)
+    uint8_t datum;        // Text datum for positioning text on the screen
+    uint16_t textColor;
+    uint16_t bgColor;
+    uint8_t textSize;     // Integer scale factor (1, 2, 3, 4...)
+    uint16_t textLocX;
+
+};
+
+const DisplayMode modes[] = {
+    // text,        animated, rotation, datum,      textColor,    bgColor,    textSize,   textLocX
+    { "thinking",   true,     3,        ML_DATUM,    TFT_BLACK,    TFT_PINK,  3,        0},
+    { ":3",         false,    4,        MC_DATUM,    TFT_BLACK,    TFT_PINK,  7,        static_cast<uint16_t>(tft.width() / 2)},
+    { "gotta fart", false,    3,        MC_DATUM,    TFT_BLACK,    TFT_PINK,  3,        static_cast<uint16_t>(tft.height() / 2)},
+    { "meow",       false,    3,        MC_DATUM,    TFT_BLACK,    TFT_PINK,  7,        static_cast<uint16_t>(tft.height() / 2)},
+};
+
+const uint8_t NUM_MODES = sizeof(modes) / sizeof(modes[0]);
+uint8_t currentMode = 0;
+bool modeChanged = true;
+
 void button_init()
 {
     btn1.setLongClickHandler([](Button2 & b) {
@@ -92,8 +116,9 @@ void button_init()
 
     btn2.setPressedHandler([](Button2 & b) {
         btnCick = false;
-        Serial.println("btn press wifi scan");
-        // wifi_scan();
+        currentMode = (currentMode + 1) % NUM_MODES;
+        modeChanged = true;
+        Serial.printf("Switched to mode %d: %s\n", currentMode, modes[currentMode].text);
     });
 }
 
@@ -153,29 +178,42 @@ void loop()
 
     if (btnCick) {
         showVoltage();
-        return; // Pause the "thinking" animation while viewing battery voltage
+        modeChanged = true; // Re-apply active mode's rotation & colors when returning
+        return;
     }
 
     static unsigned long lastAnimTime = 0;
     static uint8_t animStep = 0;
 
-    if (millis() - lastAnimTime >= 1000) {
+    const DisplayMode& m = modes[currentMode];
+
+    // Apply layout, colors, and full-screen clear only when switching modes
+    if (modeChanged) {
+        animStep = 0;
+        tft.setRotation(m.rotation);
+        tft.setTextDatum(m.datum);
+        tft.setTextSize(m.textSize);
+        tft.setTextColor(m.textColor, m.bgColor);
+        tft.fillScreen(m.bgColor);
+    }
+
+    // Redraw immediately on mode change, or every 1000ms if animated
+    if (modeChanged || (m.animated && (millis() - lastAnimTime >= 1000))) {
+        modeChanged = false;
         lastAnimTime = millis();
 
-        tft.setTextPadding(tft.width()); 
+        tft.setTextPadding(tft.width());
 
-        switch (animStep) {
-            case 0:
-                tft.drawString("", 0, tft.height() / 2);
-                tft.drawString("thinking.", 0, tft.height() / 2);
-                break;
-            case 1:
-                tft.drawString("thinking. .", 0, tft.height() / 2);
-                break;
-            case 2:
-                tft.drawString("thinking. . .", 0, tft.height() / 2);
-                break;
+        String textToDraw = m.text;
+
+        if (m.animated) {
+            if (animStep == 0) textToDraw += ".";
+            else if (animStep == 1) textToDraw += ". .";
+            else if (animStep == 2) textToDraw += ". . .";
+
+            animStep = (animStep + 1) % 3;
         }
-        animStep = (animStep + 1) % 3;
+
+        tft.drawString(textToDraw, m.textLocX, tft.height() / 2);
     }
 }
